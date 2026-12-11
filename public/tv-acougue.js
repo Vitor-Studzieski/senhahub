@@ -6,6 +6,10 @@
   const CALL_ALERT_SOUND_GAIN = 1.25;
   const WEATHER_REFRESH_MS = 25 * 60 * 1000;
   const PLAYLIST_REFRESH_MS = 5 * 60 * 1000;
+  const TV_SESSION_RENEWAL_MS = 24 * 60 * 60 * 1000;
+  const TV_SESSION_RETRY_MS = 5 * 60 * 1000;
+  const displayQuery = new URLSearchParams(window.location.search);
+  const fromTvApp = displayQuery.get("display") === "tv" || displayQuery.get("webos") === "1";
   const PITCHDAY_TV_EMAILS = new Set([
     "pitchday@superpompeia.com",
     "pitchday.tv@superpompeia.com"
@@ -51,6 +55,8 @@
     userRole: "",
     userId: "",
     tvDisplayAccess: false,
+    persistentTvSession: false,
+    nextTvSessionRenewal: 0,
     sectorId: "",
     actionInFlight: false,
     lastRemoteActionAt: 0,
@@ -73,6 +79,7 @@
     mediaBackdropTimer: null
   };
   const elements = {
+    screen: document.querySelector("#tvScreen"),
     clock: document.querySelector("#tvClock"),
     date: document.querySelector("#tvDate"),
     weather: document.querySelector("#tvWeather"),
@@ -102,7 +109,7 @@
     playlistStatus: document.querySelector("#tvPlaylistStatus"),
     mediaFeedback: document.querySelector("#tvMediaFeedback")
   };
-  const sessionReady = loadSession();
+  let sessionReady;
 
   updateClock();
   loadWeather();
@@ -125,16 +132,21 @@
   state.playlistTimer = window.setInterval(loadPlaylist, PLAYLIST_REFRESH_MS);
   window.addEventListener("online", loadState);
   window.addEventListener("offline", () => updateConnection("offline", "Offline"));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) loadState();
+  });
 
   async function loadState() {
-    await sessionReady;
+    await ensureSession();
     if (state.requestInFlight) return;
     state.requestInFlight = true;
     try {
+      renewTvSessionIfDue();
       const payload = await api("/api/display/state");
+      const sectors = payload.sectors || [];
       const sector = IS_PITCHDAY
-        ? payload.sectors?.find((item) => item.id === "pitch-day")
-        : payload.sectors?.[0];
+        ? sectors.find((item) => item.id === "pitch-day")
+        : sectors[0];
       if (!sector) throw new Error("A fila deste atendimento ainda não está disponível.");
       state.sectorId = sector.id || "acougue";
       renderQueue(sector);
@@ -156,32 +168,52 @@
     if (text) text.textContent = label;
   }
 
+  function ensureSession() {
+    if (!sessionReady) sessionReady = loadSession();
+    return sessionReady;
+  }
+
   async function loadSession() {
     try {
       const payload = await api("/api/auth/me");
       const user = payload.user;
-      state.userRole = String(payload.user?.role || "").toLowerCase();
-      state.userId = String(payload.user?.id || "");
-      state.tvDisplayAccess = payload.user?.tvDisplayAccess === true;
-      const userEmail = String(user?.email || "").trim().toLowerCase();
+      if (!user) {
+        redirectToLogin();
+        return;
+      }
+      state.userRole = String(user.role || "").toLowerCase();
+      state.userId = String(user.id || "");
+      state.tvDisplayAccess = user.tvDisplayAccess === true;
+      state.persistentTvSession = payload.persistentTvSession === true;
+      const userEmail = String(user.email || "").trim().toLowerCase();
       if (userEmail === "pitchday@superpompeia.com" && window.location.pathname === "/tv/acougue") {
         window.location.replace(`/tv/pitchday${window.location.search}`);
         return;
       }
       IS_PITCHDAY = window.location.pathname === "/tv/pitchday" || PITCHDAY_TV_EMAILS.has(userEmail);
       if (IS_PITCHDAY) {
-        document.querySelector("#tvScreen")?.classList.add("tv-pitchday");
-        document.querySelector("#tvScreen")?.classList.add("tv-dedicated-media");
+        if (elements.screen) elements.screen.classList.add("tv-pitchday", "tv-dedicated-media");
         const queueEyebrow = document.querySelector(".tv-queue-heading p");
         if (queueEyebrow) queueEyebrow.textContent = "Pitchday · Atendimento";
       }
-      if (state.tvDisplayAccess) document.querySelector("#tvScreen")?.classList.add("tv-dedicated-media");
+      if (state.tvDisplayAccess && elements.screen) elements.screen.classList.add("tv-dedicated-media");
     } catch {
+      sessionReady = null;
       state.userRole = "";
       state.userId = "";
       state.tvDisplayAccess = false;
     }
     updateCallControls();
+  }
+
+  async function renewTvSessionIfDue() {
+    if (!state.persistentTvSession || Date.now() < state.nextTvSessionRenewal) return;
+    state.nextTvSessionRenewal = Date.now() + TV_SESSION_RENEWAL_MS;
+    try {
+      await api("/api/auth/tv-session", { method: "POST" });
+    } catch {
+      state.nextTvSessionRenewal = Date.now() + TV_SESSION_RETRY_MS;
+    }
   }
 
   function updateCallControls() {
@@ -214,7 +246,8 @@
 
   function handlePresenterKeydown(event) {
     if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.target?.isContentEditable || event.target?.closest?.("input, textarea, select, [contenteditable='true'], [role='textbox'], [role='searchbox']")) return;
+    const target = event.target;
+    if (target instanceof Element && (target.isContentEditable || target.closest("input, textarea, select, [contenteditable='true'], [role='textbox'], [role='searchbox']"))) return;
 
     // Presentation remotes commonly report previous/next as arrows or page keys.
     const key = String(event.key || event.code || "").toLowerCase();
@@ -259,14 +292,16 @@
       await loadState();
       // A chamada originada na própria TV must show the alert immediately,
       // even if the next state poll has not received the new event yet.
-      if (result.ticket && elements.callAlert?.hidden) {
+      if (result.ticket && elements.callAlert && elements.callAlert.hidden) {
         const ticket = result.ticket.ticket || result.ticket.code || result.ticket.ticketNumber;
         if (ticket) {
           const alreadyAnnounced = IS_PITCHDAY && rememberPitchdayTicket(ticket);
           if (!alreadyAnnounced) {
             if (IS_PITCHDAY) state.manuallyAnnouncedCalls.add(String(ticket));
+            const name = (elements.queueTitle && elements.queueTitle.textContent) || "Açougue";
+            const [prefix = "A"] = String(ticket).match(/^[A-Z]+/i) || [];
             showCallAlert(
-              { id: state.sectorId, name: elements.queueTitle?.textContent || "Açougue", prefix: String(ticket).match(/^[A-Z]+/i)?.[0] || "A" },
+              { id: state.sectorId, name, prefix },
               { ...result.ticket, ticket, createdAt: result.ticket.calledAt || new Date().toISOString() },
               { autistic: isAutisticTicket(result.ticket) }
             );
@@ -303,13 +338,13 @@
       if (recentCalls.length === 4) break;
     }
     const latestCall = recentCalls.find((call) => call.action === "senha_chamada") || null;
-    const latestCallTicket = String(latestCall?.ticket || latestCall?.ticketNumber || "");
+    const latestCallTicket = String((latestCall && (latestCall.ticket || latestCall.ticketNumber)) || "");
     const activeTickets = (sector.tickets || []).filter((ticket) => ["chamado", "em_atendimento"].includes(ticket.status));
     const matchingActive = activeTickets.find((ticket) => (ticket.ticket || ticket.ticketNumber) === latestCallTicket) || null;
     const active = matchingActive
       || [...activeTickets].sort((left, right) => latestActivity(right) - latestActivity(left))[0]
       || null;
-    const currentTicket = active?.ticket || active?.ticketNumber || latestCallTicket || (recentCalls.length ? sector.current : "--");
+    const currentTicket = (active && (active.ticket || active.ticketNumber)) || latestCallTicket || (recentCalls.length ? sector.current : "--");
     const latestCallSignature = latestCall
       ? (IS_PITCHDAY ? latestCallTicket : `${latestCallTicket}|${latestCall.createdAt || ""}`)
       : "";
@@ -332,7 +367,7 @@
     if (elements.queueTitle) elements.queueTitle.textContent = sectorLabel;
     if (elements.queueWaitingCount) elements.queueWaitingCount.textContent = String(waitingTickets.length);
     if (elements.currentTicket) elements.currentTicket.textContent = formatTicket(currentTicket, sector.prefix);
-    elements.currentTicketCard?.classList.toggle("is-autistic-current", autisticCurrent);
+    if (elements.currentTicketCard) elements.currentTicketCard.classList.toggle("is-autistic-current", autisticCurrent);
     if (elements.currentStatus) elements.currentStatus.textContent = active
       ? (active.status === "em_atendimento" ? "Em atendimento" : "Dirija-se ao balcão")
       : "Aguardando próxima chamada";
@@ -352,7 +387,7 @@
   }
 
   function isAutisticTicket(ticket) {
-    const reason = String(ticket?.priorityReason || "")
+    const reason = String((ticket && ticket.priorityReason) || "")
       .trim()
       .toLowerCase()
       .normalize("NFD")
@@ -454,7 +489,7 @@
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) return null;
     try {
-      state.audioContext ||= new AudioContext();
+      if (!state.audioContext) state.audioContext = new AudioContext();
       const context = state.audioContext;
       if (!state.callAlertAudioMaster) {
         const master = context.createGain();
@@ -508,7 +543,7 @@
   }
 
   function renderWeather(current, fallback) {
-    const description = WEATHER_CODES[Number(current?.weather_code)] || { label: "Condição não informada" };
+    const description = (current && WEATHER_CODES[Number(current.weather_code)]) || { label: "Condição não informada" };
     if (elements.weather) elements.weather.dataset.state = fallback ? "offline" : "online";
     if (elements.weatherTemperature) elements.weatherTemperature.textContent = current ? `${Math.round(Number(current.temperature_2m))}°C` : "--°C";
     if (elements.weatherCondition) elements.weatherCondition.textContent = current ? `${description.label} · ${WEATHER_CONFIG.city}` : "Clima indisponível";
@@ -516,7 +551,7 @@
 
   async function loadPlaylist() {
     try {
-      await sessionReady;
+      await ensureSession();
       let response = await fetch("/api/tv/media", { cache: "no-store", credentials: "same-origin" });
       if (!response.ok && !state.tvDisplayAccess) {
         response = await fetch("/data/tv-playlist.json", { cache: "no-store" });
@@ -524,7 +559,7 @@
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(payload.items)) throw new Error("Playlist indisponível");
       const visibleItems = state.tvDisplayAccess
-        ? payload.items.filter((item) => String(item?.targetUserId || "") === state.userId)
+        ? payload.items.filter((item) => String((item && item.targetUserId) || "") === state.userId)
         : payload.items;
       const playlist = visibleItems
         .filter((item) => item && item.active !== false && typeof item.src === "string" && item.src.trim())
@@ -657,7 +692,7 @@
     state.videoErrorHandled = true;
     const item = state.playlist[state.currentVideoIndex];
     if (item) state.failedVideos.add(item.id);
-    if (elements.mediaFeedback) elements.mediaFeedback.textContent = `Não foi possível reproduzir “${item?.title || "este vídeo"}”.`;
+    if (elements.mediaFeedback) elements.mediaFeedback.textContent = `Não foi possível reproduzir “${(item && item.title) || "este vídeo"}”.`;
     window.setTimeout(playNextVideo, 250);
   }
 
@@ -674,8 +709,8 @@
 
   function paintMediaBackdrop(media) {
     const canvas = elements.videoBackdrop;
-    const width = media?.videoWidth || media?.naturalWidth;
-    const height = media?.videoHeight || media?.naturalHeight;
+    const width = media && (media.videoWidth || media.naturalWidth);
+    const height = media && (media.videoHeight || media.naturalHeight);
     if (!canvas || !width || !height) return;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
@@ -698,7 +733,7 @@
   function startVideoPlayback(item) {
     if (!elements.video) return;
     const playRequest = elements.video.play();
-    if (playRequest?.catch) {
+    if (playRequest && playRequest.catch) {
       playRequest.catch(() => {
         if (state.playlist[state.currentVideoIndex] === item && elements.videoStage) elements.videoStage.dataset.state = "playing";
       });
@@ -764,19 +799,24 @@
     });
     const payload = await response.json().catch(() => ({}));
     if (response.status === 401) {
-      window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+      redirectToLogin();
       throw new Error("Login necessário.");
     }
     if (!response.ok || payload.error) throw new Error(payload.error || "Falha ao consultar a fila.");
     return payload;
   }
 
+  function redirectToLogin() {
+    const next = fromTvApp ? window.location.pathname + window.location.search : window.location.pathname;
+    window.location.href = `/login?next=${encodeURIComponent(next)}`;
+  }
+
   function csrfHeader() {
-    const token = document.cookie
+    const cookie = document.cookie
       .split(";")
       .map((item) => item.trim())
-      .find((item) => item.startsWith("senhahub_csrf="))
-      ?.split("=")[1];
+      .find((item) => item.startsWith("senhahub_csrf="));
+    const token = cookie && cookie.split("=")[1];
     return token ? { "x-csrf-token": decodeURIComponent(token) } : {};
   }
 

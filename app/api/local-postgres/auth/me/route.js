@@ -14,7 +14,8 @@ export async function GET(request) {
   return Response.json({
     user: session.user,
     csrfToken: session.csrfToken,
-    expiresAt: session.expiresAt
+    expiresAt: session.expiresAt,
+    persistentTvSession: session.persistentTvSession
   }, {
     headers: { "cache-control": "no-store" }
   });

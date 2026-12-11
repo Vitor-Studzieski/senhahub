@@ -1,5 +1,5 @@
 import { consumeLocalRateLimit, loginLocalUser } from "../../../../../server/auth/local-auth.js";
-import { clientIp } from "../../../../../server/auth/local-http-auth.js";
+import { clientIp, setAuthCookies } from "../../../../../server/auth/local-http-auth.js";
 import {
   LOGIN_IP_BURST_LIMIT,
   LOGIN_IP_BURST_WINDOW_SECONDS,
@@ -9,8 +9,6 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
 export async function POST(request) {
   if (process.env.DATA_BACKEND !== "local-postgres" || process.env.LOCAL_POSTGRES_ROUTES_ENABLED !== "1") {
@@ -35,7 +33,8 @@ export async function POST(request) {
   }
   const result = await loginLocalUser({
     email,
-    password: body?.password
+    password: body?.password,
+    rememberTv: body?.rememberTv
   });
 
   if (result.error) {
@@ -46,24 +45,7 @@ export async function POST(request) {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8"
   });
-  const forwardedProtocol = String(request.headers.get("x-forwarded-proto") || "")
-    .split(",")[0]
-    .trim()
-    .toLowerCase();
-  const requestProtocol = forwardedProtocol || new URL(request.url).protocol;
-  const secure = requestProtocol === "https:" ? "; Secure" : "";
-  headers.append(
-    "set-cookie",
-    `senhahub_local_auth=${encodeURIComponent(result.sessionToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}${secure}`
-  );
-  headers.append(
-    "set-cookie",
-    `senhahub_local_csrf=${encodeURIComponent(result.csrfToken)}; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}${secure}`
-  );
-  headers.append(
-    "set-cookie",
-    `senhahub_csrf=${encodeURIComponent(result.csrfToken)}; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}${secure}`
-  );
+  setAuthCookies(request, headers, result);
 
   return new Response(JSON.stringify({
     user: result.user,

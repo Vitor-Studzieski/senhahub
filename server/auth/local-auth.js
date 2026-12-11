@@ -5,10 +5,11 @@ const {
   calculateAccountLoginFailure,
   loginAccountAttemptKey
 } = require("./login-security");
+const { TV_SESSION_TTL_SECONDS, canUsePersistentTvSession } = require("./tv-session");
 
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
-async function loginLocalUser({ email, password } = {}) {
+async function loginLocalUser({ email, password, rememberTv } = {}) {
   const normalizedEmail = normalizeEmail(email);
   const normalizedPassword = String(password || "");
   const normalizedAttemptKey = loginAccountAttemptKey(normalizedEmail);
@@ -70,14 +71,13 @@ async function loginLocalUser({ email, password } = {}) {
       [normalizedAttemptKey]
     );
 
-    const session = await createSessionInTransaction(client, user.id);
     const sectorIds = await loadUserSectorIds(client, user.id);
+    const profile = userDto(user, sectorIds);
+    const session = await createSessionInTransaction(client, user.id, rememberTv === true && canUsePersistentTvSession(profile));
 
     return {
-      sessionToken: session.sessionToken,
-      csrfToken: session.csrfToken,
-      expiresAt: session.expiresAt,
-      user: userDto(user, sectorIds)
+      ...session,
+      user: profile
     };
   });
 }
@@ -346,12 +346,33 @@ async function getLocalSession(sessionToken) {
     [row.id]
   );
 
+  const user = userDto(row, sectorIds.rows.map((item) => item.sector_id));
+  const persistentTvSession = String(sessionToken).startsWith("tv.");
+  if (persistentTvSession && !canUsePersistentTvSession(user)) return null;
+
   return {
     sessionId: row.session_id,
     csrfToken: row.csrf_token,
     expiresAt: row.expires_at,
-    user: userDto(row, sectorIds.rows.map((item) => item.sector_id))
+    persistentTvSession,
+    user
   };
+}
+
+async function renewLocalTvSession(sessionToken) {
+  const expiresAt = new Date(Date.now() + TV_SESSION_TTL_SECONDS * 1000).toISOString();
+  const result = await query(
+    `
+      UPDATE auth.sessions
+      SET expires_at = greatest(expires_at, $2::timestamptz)
+      WHERE token_hash = $1
+        AND revoked_at IS NULL
+        AND expires_at > now()
+      RETURNING expires_at
+    `,
+    [hashSessionToken(sessionToken), expiresAt]
+  );
+  return result.rows[0]?.expires_at || null;
 }
 
 async function revokeLocalSession(sessionToken) {
@@ -383,10 +404,12 @@ async function revokeAllLocalSessions(userId) {
   return result.rowCount;
 }
 
-async function createSessionInTransaction(client, userId) {
-  const sessionToken = crypto.randomBytes(32).toString("base64url");
+async function createSessionInTransaction(client, userId, persistentTvSession = false) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  const sessionToken = persistentTvSession ? `tv.${token}` : token;
   const csrfToken = crypto.randomBytes(32).toString("hex");
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
+  const maxAge = persistentTvSession ? TV_SESSION_TTL_SECONDS : SESSION_TTL_SECONDS;
+  const expiresAt = new Date(Date.now() + maxAge * 1000).toISOString();
 
   await client.query(
     `
@@ -396,7 +419,7 @@ async function createSessionInTransaction(client, userId) {
     [userId, hashSessionToken(sessionToken), csrfToken, expiresAt]
   );
 
-  return { sessionToken, csrfToken, expiresAt };
+  return { sessionToken, csrfToken, expiresAt, maxAge };
 }
 
 async function registerAccountLoginFailure(client, attemptKey, previousAttempt) {
@@ -481,6 +504,7 @@ module.exports = {
   loginLocalUser,
   requestLocalPasswordReset,
   registerLocalUser,
+  renewLocalTvSession,
   resetLocalPassword,
   revokeAllLocalSessions,
   revokeLocalSession

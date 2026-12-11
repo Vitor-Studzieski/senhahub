@@ -5,6 +5,10 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { getLocalSession } = require("./auth/local-auth");
+const {
+  PITCHDAY_LIMITED_EMAIL, TV_PAGE_AUTH_HEADER, TV_SESSION_TTL_SECONDS,
+  canUsePersistentTvSession, isTvPanelPath, tvLoginPath, tvPageAuthMessage
+} = require("./auth/tv-session");
 const { checkConnection: checkLocalPostgresConnection } = require("./data/local-postgres");
 const localPostgresRepository = require("./data/local-repository");
 const { runLocalMaintenance } = localPostgresRepository;
@@ -77,6 +81,7 @@ const LOCAL_POSTGRES_ROUTE_FILES = new Map([
   ["POST /api/local-postgres/auth/forgot-password", "app/api/local-postgres/auth/forgot-password/route.js"],
   ["POST /api/local-postgres/auth/reset-password", "app/api/local-postgres/auth/reset-password/route.js"],
   ["GET /api/local-postgres/auth/me", "app/api/local-postgres/auth/me/route.js"],
+  ["POST /api/local-postgres/auth/tv-session", "app/api/local-postgres/auth/tv-session/route.js"],
   ["POST /api/local-postgres/auth/logout", "app/api/local-postgres/auth/logout/route.js"],
   ["GET /api/local-postgres/queue", "app/api/local-postgres/queue/route.js"],
   ["GET /api/local-postgres/state", "app/api/local-postgres/state/route.js"],
@@ -130,6 +135,7 @@ const LOCAL_POSTGRES_APP_ALIAS_FILES = new Map([
   ["POST /api/auth/reset-password", "app/api/local-postgres/auth/reset-password/route.js"],
   ["POST /api/auth/register", "app/api/local-postgres/auth/register/route.js"],
   ["GET /api/auth/me", "app/api/local-postgres/auth/me/route.js"],
+  ["POST /api/auth/tv-session", "app/api/local-postgres/auth/tv-session/route.js"],
   ["POST /api/auth/logout", "app/api/local-postgres/auth/logout/route.js"],
   ["POST /api/sessions", "app/api/local-postgres/sessions/route.js"],
   ["GET /api/state", "app/api/local-postgres/state/route.js"],
@@ -202,7 +208,6 @@ const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
 const AUTH_ROLES = ["customer", "attendant", "manager", "admin", "tablet", "tv", "marketing"];
 const CUSTOMER_ROLES = ["customer", "manager", "admin"];
 const STAFF_ROLES = ["attendant", "manager", "admin"];
-const PITCHDAY_LIMITED_EMAIL = "pitchday@superpompeia.com";
 const CALL_CONTROL_ROLES = ["tv", ...STAFF_ROLES];
 const ADMIN_ROLES = ["manager", "admin"];
 const DISPLAY_ROLES = ["tv", ...STAFF_ROLES];
@@ -305,6 +310,7 @@ function startStandaloneServer() {
 
 function createHttpServer() {
   const server = http.createServer(async (req, res) => {
+    delete req.headers[TV_PAGE_AUTH_HEADER];
     ensureRequestObservation(req, res);
     try {
       applySecurityHeaders(req, res);
@@ -1176,8 +1182,8 @@ async function handleApiInternal(req, res, url) {
       sendJson(res, 401, result);
       return;
     }
-    setAuthCookies(res, result.sessionToken || result.sessionId, result.csrfToken);
-    sendJson(res, 200, { user: result.user, csrfToken: result.csrfToken });
+    setAuthCookies(res, result.sessionToken || result.sessionId, result.csrfToken, result.maxAge, result.persistentTvSession);
+    sendJson(res, 200, { user: result.user, csrfToken: result.csrfToken }, { "cache-control": "no-store" });
     return;
   }
 
@@ -1216,7 +1222,16 @@ async function handleApiInternal(req, res, url) {
 
   if (req.method === "GET" && url.pathname === "/api/auth/me") {
     const user = getAuthUser(req);
-    sendJson(res, 200, { user: user ? userDto(user) : null, csrfToken: user?.csrf_token || null });
+    sendJson(res, 200, {
+      user: user ? userDto(user) : null,
+      csrfToken: user?.csrf_token || null,
+      persistentTvSession: user?.persistent_tv_session === true
+    }, { "cache-control": "no-store" });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/auth/tv-session") {
+    renewSqliteTvSession(req, res);
     return;
   }
 
@@ -2217,7 +2232,8 @@ async function handlePage(req, res, url) {
   if (requiredRoles) {
     const user = pageUser || await getPageAuthUser(req);
     if (!user) {
-      res.writeHead(302, { location: `/login?next=${encodeURIComponent(requested)}` });
+      const next = tvLoginPath(requested, url);
+      res.writeHead(302, { location: `/login?next=${encodeURIComponent(next)}` });
       res.end();
       return;
     }
@@ -2236,6 +2252,11 @@ async function handlePage(req, res, url) {
       res.writeHead(302, { location: roleHome(user) });
       res.end();
       return;
+    }
+    if (user.persistent_tv_session && isTvPanelPath(requested)) {
+      // The standalone server already checked this TV session against its database.
+      const token = getCookie(req, "senhahub_local_auth") || getCookie(req, "senhahub_auth");
+      if (token) req.headers[TV_PAGE_AUTH_HEADER] = signValue(tvPageAuthMessage(requested, token));
     }
   }
   if ((requested === "/totem" || requested.startsWith("/totem/")) && !verifyKioskSession(getCookie(req, "senhahub_kiosk"), AUTH_SECRET)) {
@@ -2591,18 +2612,22 @@ function loginLocalUser(body, req) {
   const sessionId = `auth-${crypto.randomUUID()}`;
   const csrfToken = crypto.randomBytes(32).toString("hex");
   const now = isoNow();
-  const expiresAt = new Date(Date.now() + 1000 * SESSION_TTL_SECONDS).toISOString();
+  const profile = userDto(user);
+  const persistentTvSession = body.rememberTv === true && canUsePersistentTvSession(profile);
+  const maxAge = persistentTvSession ? TV_SESSION_TTL_SECONDS : SESSION_TTL_SECONDS;
+  const expiresAt = new Date(Date.now() + 1000 * maxAge).toISOString();
   db.prepare("INSERT INTO auth_sessions (id, user_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
     .run(sessionId, user.id, csrfToken, now, expiresAt);
   const sessionToken = signSessionToken({
     sessionId,
     email: user.email,
-    user: userDto(user),
+    user: profile,
     csrfToken,
-    expiresAt
+    expiresAt,
+    persistentTvSession
   });
   registerEvent("login", "user", user.id, null, null, { email: user.email, role: user.role });
-  return { sessionId, sessionToken, csrfToken, user: userDto(user) };
+  return { sessionId, sessionToken, csrfToken, maxAge, persistentTvSession, user: profile };
 }
 
 async function changeLocalPassword(body, req) {
@@ -2813,7 +2838,42 @@ function logoutUser(req, res) {
 
 function getAuthUser(req) {
   const session = getSessionForRequest(req);
-  return session ? { ...userDto(session), csrf_token: session.csrf_token, session_id: session.session_id } : null;
+  return session ? {
+    ...userDto(session),
+    csrf_token: session.csrf_token,
+    session_id: session.session_id,
+    persistent_tv_session: session.persistent_tv_session === true
+  } : null;
+}
+
+function renewSqliteTvSession(req, res) {
+  const user = getAuthUser(req);
+  if (!verifyCsrf(req, res, user)) return;
+  if (!user.persistent_tv_session) {
+    sendJson(res, 403, { error: "Renovação da sessão de TV não autorizada." });
+    return;
+  }
+
+  const session = verifySessionToken(getCookie(req, "senhahub_auth"));
+  if (!session) {
+    sendJson(res, 401, { error: "Sessão não encontrada." });
+    return;
+  }
+  const expiresAt = new Date(Date.now() + TV_SESSION_TTL_SECONDS * 1000).toISOString();
+  const renewed = db.prepare(`
+    UPDATE auth_sessions
+    SET expires_at = max(expires_at, ?)
+    WHERE id = ? AND expires_at > ?
+    RETURNING expires_at
+  `).get(expiresAt, user.session_id, isoNow());
+  if (!renewed) {
+    sendJson(res, 401, { error: "Sessão não encontrada." });
+    return;
+  }
+  const maxAge = Math.max(0, Math.floor((Date.parse(renewed.expires_at) - Date.now()) / 1000));
+  const token = signSessionToken({ ...session, expiresAt: renewed.expires_at });
+  setAuthCookies(res, token, user.csrf_token, maxAge, true);
+  sendJson(res, 200, { expiresAt: renewed.expires_at }, { "cache-control": "no-store" });
 }
 
 async function getPageAuthUser(req) {
@@ -2822,7 +2882,12 @@ async function getPageAuthUser(req) {
     if (localToken) {
       const session = await getLocalSession(localToken);
       return session
-        ? { ...session.user, csrf_token: session.csrfToken, session_id: session.sessionId }
+        ? {
+          ...session.user,
+          csrf_token: session.csrfToken,
+          session_id: session.sessionId,
+          persistent_tv_session: session.persistentTvSession
+        }
         : null;
     }
   }
@@ -2844,7 +2909,10 @@ function getSessionForRequest(req) {
         JOIN users ON users.id = auth_sessions.user_id
         WHERE auth_sessions.id = ? AND auth_sessions.expires_at > ? AND users.status = 'active'
       `).get(statelessSession.sessionId, isoNow());
-      return session || null;
+      if (!session) return null;
+      const persistentTvSession = statelessSession.persistentTvSession === true;
+      if (persistentTvSession && !canUsePersistentTvSession({ ...session, role: normalizeRole(session.role) })) return null;
+      return { ...session, persistent_tv_session: persistentTvSession };
     }
     const user = statelessSession.user?.id
       ? db.prepare("SELECT * FROM users WHERE id = ? AND status = ?").get(statelessSession.user.id, "active")
@@ -2888,7 +2956,7 @@ function requireAuth(req, res, roles) {
 
 function isPitchdayAllowedApiRequest(method, pathname) {
   if (method === "GET" && pathname === "/api/auth/me") return true;
-  if (method === "POST" && pathname === "/api/auth/logout") return true;
+  if (method === "POST" && ["/api/auth/logout", "/api/auth/tv-session"].includes(pathname)) return true;
   if (method === "GET" && pathname === "/api/tablet/status") return true;
   if (method === "POST" && pathname === "/api/tablet/tickets") return true;
   if (method === "GET" && pathname === "/api/tablet/print-job") return true;
@@ -3189,10 +3257,11 @@ function createSqlitePushRepository() {
   };
 }
 
-function setAuthCookies(res, sessionId, csrfToken) {
+function setAuthCookies(res, sessionId, csrfToken, maxAge = SESSION_TTL_SECONDS, persistentTvSession = false) {
   const secure = dev ? "" : "; Secure";
-  res.setHeader("set-cookie", `senhahub_auth=${sessionId}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SECONDS}${secure}`);
-  appendCookie(res, `senhahub_csrf=${csrfToken}; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SECONDS}${secure}`);
+  const sameSite = persistentTvSession ? "Lax" : "Strict";
+  res.setHeader("set-cookie", `senhahub_auth=${sessionId}; HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=${maxAge}${secure}`);
+  appendCookie(res, `senhahub_csrf=${csrfToken}; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`);
 }
 
 function appendCookie(res, cookie) {
