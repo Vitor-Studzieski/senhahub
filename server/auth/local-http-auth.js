@@ -1,10 +1,10 @@
 const crypto = require("node:crypto");
 const { getLocalSession } = require("./local-auth");
+const { PITCHDAY_LIMITED_EMAIL } = require("./tv-session");
 
 const AUTH_COOKIE = "senhahub_local_auth";
 const CSRF_COOKIE = "senhahub_local_csrf";
 const LEGACY_CSRF_COOKIE = "senhahub_csrf";
-const PITCHDAY_LIMITED_EMAIL = "pitchday@superpompeia.com";
 
 function clientIp(request) {
   if (process.env.TRUST_PROXY_HEADERS !== "1") return "unknown";
@@ -49,7 +49,7 @@ async function authenticateLocalRequest(request) {
 function isPitchdayAllowedApiRequest(method, pathname) {
   const normalizedPath = pathname.replace(/^\/api\/local-postgres(?=\/)/, "/api");
   if (method === "GET" && normalizedPath === "/api/auth/me") return true;
-  if (method === "POST" && normalizedPath === "/api/auth/logout") return true;
+  if (method === "POST" && ["/api/auth/logout", "/api/auth/tv-session"].includes(normalizedPath)) return true;
   if (method === "GET" && normalizedPath === "/api/tablet/status") return true;
   if (method === "POST" && normalizedPath === "/api/tablet/tickets") return true;
   if (method === "GET" && normalizedPath === "/api/tablet/print-job") return true;
@@ -74,6 +74,17 @@ function safeEqual(left, right) {
   return crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
+function setAuthCookies(request, headers, { sessionToken, csrfToken, maxAge }) {
+  const forwardedProtocol = process.env.TRUST_PROXY_HEADERS === "1"
+    ? String(request.headers.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase()
+    : "";
+  const secure = new URL(request.url).protocol === "https:" || forwardedProtocol === "https" ? "; Secure" : "";
+  const attributes = `SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`;
+  headers.append("set-cookie", `${AUTH_COOKIE}=${encodeURIComponent(sessionToken)}; HttpOnly; ${attributes}`);
+  headers.append("set-cookie", `${CSRF_COOKIE}=${encodeURIComponent(csrfToken)}; ${attributes}`);
+  headers.append("set-cookie", `${LEGACY_CSRF_COOKIE}=${encodeURIComponent(csrfToken)}; ${attributes}`);
+}
+
 function clearAuthCookies(headers) {
   headers.append("set-cookie", `${AUTH_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
   headers.append("set-cookie", `${CSRF_COOKIE}=; SameSite=Strict; Path=/; Max-Age=0`);
@@ -87,5 +98,6 @@ module.exports = {
   clientIp,
   clearAuthCookies,
   getCookie,
-  hasValidCsrf
+  hasValidCsrf,
+  setAuthCookies
 };

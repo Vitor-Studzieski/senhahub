@@ -27,6 +27,9 @@ const contentSecurityPolicy = [
 
 const nextConfig = {
   reactStrictMode: true,
+  experimental: {
+    agentUpgrade: "security"
+  },
   serverExternalPackages: ["@ffmpeg-installer/ffmpeg"],
   async rewrites() {
     return { beforeFiles: [] };

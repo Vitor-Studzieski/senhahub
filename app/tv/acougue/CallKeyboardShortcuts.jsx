@@ -12,6 +12,7 @@ const CALL_SHORTCUTS = Object.freeze({
 export default function CallKeyboardShortcuts() {
   useEffect(() => {
     function handleKeydown(event) {
+      if (document.documentElement.classList.contains("samsung-tv")) return;
       if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.target?.isContentEditable || event.target?.closest?.("input, textarea, select, [contenteditable='true'], [role='textbox'], [role='searchbox']")) return;
 
