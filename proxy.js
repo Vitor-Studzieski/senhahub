@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
+import { PITCHDAY_LIMITED_EMAIL, TV_PAGE_AUTH_HEADER, isTvPanelPath, tvLoginPath, tvPageAuthMessage } from "./server/auth/tv-session";
 
 const SHORTCUTS_HUB_EMAIL = "vitorstudzieski@superpompeia.com";
-const PITCHDAY_LIMITED_EMAIL = "pitchday@superpompeia.com";
 
 const pageRoles = {
   "/": ["customer", "manager", "admin"],
@@ -40,6 +40,12 @@ export async function proxy(request) {
     const target = request.nextUrl.clone();
     target.pathname = legacyTarget;
     return NextResponse.redirect(target);
+  }
+
+  const checkedTvPage = request.headers.get(TV_PAGE_AUTH_HEADER);
+  if (checkedTvPage && isTvPanelPath(pathname)) {
+    const token = request.cookies.get("senhahub_local_auth")?.value || request.cookies.get("senhahub_auth")?.value;
+    if (token && safeEqual(checkedTvPage, await signValue(tvPageAuthMessage(pathname, token)))) return allowPage(request);
   }
 
   if (request.cookies.get("senhahub_auth")?.value || request.cookies.get("senhahub_local_auth")?.value) {
@@ -123,7 +129,7 @@ function isShortcutsManager(user) {
 
 function redirectToLogin(request, pathname) {
   const loginUrl = new URL("/login", request.url);
-  loginUrl.searchParams.set("next", pathname);
+  loginUrl.searchParams.set("next", tvLoginPath(pathname, request.nextUrl));
   return NextResponse.redirect(loginUrl);
 }
 
@@ -131,6 +137,7 @@ function allowPage(request) {
   const nonce = createNonce();
   const contentSecurityPolicy = buildContentSecurityPolicy(nonce);
   const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete(TV_PAGE_AUTH_HEADER);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("content-security-policy", contentSecurityPolicy);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
@@ -204,7 +211,7 @@ async function loadCurrentUser(request) {
     // O servidor local pode nao expor a API interna ao runtime do middleware.
   }
   const session = await verifySessionToken(sessionToken);
-  return session?.user || null;
+  return session?.persistentTvSession ? null : session?.user || null;
 }
 
 async function verifySessionToken(token) {

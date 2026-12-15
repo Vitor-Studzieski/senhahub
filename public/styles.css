@@ -3529,6 +3529,7 @@ textarea:focus {
 }
 
 /* Butcher TV display */
+/* Keep basic sizes before newer CSS values for TV browsers such as Tizen 5.5. */
 .tv-screen {
   --tv-navy: var(--vr-heading);
   --tv-navy-deep: var(--vr-heading);
@@ -3550,8 +3551,11 @@ textarea:focus {
   display: grid;
   grid-template-columns: minmax(220px, 1.05fr) minmax(300px, 1fr) minmax(190px, .66fr);
   align-items: center;
+  grid-gap: 24px;
   gap: clamp(20px, 2.3vw, 46px);
+  min-height: 10vh;
   min-height: clamp(90px, 10vh, 124px);
+  padding: 16px 3vw;
   padding: 16px clamp(24px, 3vw, 60px);
   background: linear-gradient(115deg, var(--vr-heading) 0%, var(--vr-heading) 100%);
   border-bottom: 1px solid color-mix(in srgb, var(--vr-border) 12%, transparent);
@@ -3571,7 +3575,7 @@ textarea:focus {
 }
 
 .tv-brand {
-  gap: 14px;
+  min-width: 0;
 }
 
 .tv-brand-mark {
@@ -3598,6 +3602,7 @@ textarea:focus {
 .tv-brand strong {
   display: block;
   color: var(--vr-on-brand);
+  font-size: calc(16px + 1.3vw);
   font-size: clamp(25px, 2.4vw, 46px);
   font-weight: 900;
   letter-spacing: -.06em;
@@ -3613,6 +3618,7 @@ textarea:focus {
   display: block;
   margin-top: 7px;
   color: color-mix(in srgb, var(--vr-on-brand) 78%, transparent);
+  font-size: 14px;
   font-size: clamp(10px, .76vw, 15px);
   font-weight: 700;
 }
@@ -3641,18 +3647,20 @@ textarea:focus {
 .tv-clock {
   display: flex;
   align-items: center;
-  gap: 8px;
   width: 100%;
   justify-content: flex-end;
 }
 
 .tv-clock span {
   color: var(--tv-highlight);
+  margin-right: 8px;
+  font-size: 32px;
   font-size: clamp(28px, 2.5vw, 44px);
   line-height: 1;
 }
 
 .tv-clock time {
+  font-size: calc(18px + 2vw);
   font-size: clamp(30px, 3vw, 56px);
   font-weight: 900;
   letter-spacing: -.05em;
@@ -3662,6 +3670,7 @@ textarea:focus {
 .tv-date {
   width: 100%;
   color: color-mix(in srgb, var(--vr-on-brand) 80%, transparent);
+  font-size: 14px;
   font-size: clamp(11px, .8vw, 16px);
   font-weight: 700;
 }
@@ -3669,7 +3678,6 @@ textarea:focus {
 .tv-connection {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   color: color-mix(in srgb, var(--vr-on-brand) 65%, transparent);
   font-size: 10px;
   font-weight: 800;
@@ -3678,6 +3686,7 @@ textarea:focus {
 
 .tv-connection span {
   display: block;
+  margin-right: 6px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -3712,19 +3721,26 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  padding: 3vh 2.5vw;
   padding: clamp(20px, 2.7vw, 56px) clamp(24px, 3vw, 60px) clamp(20px, 2.3vw, 46px);
   background: radial-gradient(circle at 8% 8%, color-mix(in srgb, var(--vr-orange-primary) 28%, transparent), transparent 35%), var(--tv-navy);
 }
 
 .tv-queue-heading {
   justify-content: space-between;
-  gap: 20px;
+  margin-bottom: 2.4vh;
   margin-bottom: clamp(16px, 1.7vw, 30px);
+}
+
+.tv-queue-heading > div:first-child {
+  min-width: 0;
+  margin-right: 16px;
 }
 
 .tv-queue-heading p {
   margin: 0 0 4px;
   color: var(--tv-highlight);
+  font-size: 14px;
   font-size: clamp(10px, .8vw, 15px);
   font-weight: 900;
   letter-spacing: .16em;
@@ -3733,6 +3749,7 @@ textarea:focus {
 
 .tv-queue-heading h1 {
   margin: 0;
+  font-size: calc(16px + 1.6vw);
   font-size: clamp(27px, 2.4vw, 47px);
   line-height: 1;
 }
@@ -3740,7 +3757,6 @@ textarea:focus {
 .tv-queue-waiting {
   display: flex;
   align-items: center;
-  gap: 12px;
   padding: 10px 16px;
   border: 1px solid color-mix(in srgb, var(--tv-navy) 12%, transparent);
   border-radius: 14px;
@@ -3749,6 +3765,8 @@ textarea:focus {
 }
 
 .tv-queue-waiting span {
+  margin-right: 12px;
+  font-size: 14px;
   font-size: clamp(12px, .9vw, 17px);
   font-weight: 800;
 }
@@ -3756,6 +3774,7 @@ textarea:focus {
 .tv-queue-waiting strong {
   min-width: 1.5em;
   color: var(--tv-red);
+  font-size: 28px;
   font-size: clamp(24px, 2vw, 38px);
   font-weight: 950;
   line-height: 1;
@@ -3764,7 +3783,8 @@ textarea:focus {
 
 .tv-queue-columns {
   display: grid;
-  grid-template-columns: 1.05fr .95fr;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  grid-gap: 16px;
   gap: clamp(12px, 1.1vw, 22px);
   min-height: 0;
 }
@@ -3772,14 +3792,14 @@ textarea:focus {
 .tv-queue-card {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--vr-border) 11%, transparent);
+  border: 1px solid var(--vr-border);
+  border-radius: 16px;
   border-radius: clamp(12px, 1vw, 20px);
   background: color-mix(in srgb, var(--vr-orange-primary) 78%, transparent);
   box-shadow: 0 18px 35px rgba(0, 0, 0, .12);
 }
 
 .tv-card-title {
-  gap: 10px;
   min-height: 62px;
   padding: 13px 16px;
   background: linear-gradient(110deg, var(--vr-orange-primary), var(--vr-heading));
@@ -3790,6 +3810,8 @@ textarea:focus {
   place-items: center;
   width: 27px;
   height: 27px;
+  flex: 0 0 27px;
+  margin-right: 10px;
   border-radius: 8px;
   color: var(--tv-navy);
   background: var(--tv-highlight);
@@ -3799,6 +3821,7 @@ textarea:focus {
 
 .tv-card-title h2 {
   margin: 0;
+  font-size: 17px;
   font-size: clamp(14px, 1.12vw, 22px);
   line-height: 1;
 }
@@ -3822,7 +3845,8 @@ textarea:focus {
 
 .tv-call-row {
   grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 8px;
+  grid-gap: 8px;
+  min-height: 6vh;
   min-height: clamp(55px, 6vh, 80px);
   padding: 8px 16px;
 }
@@ -3838,6 +3862,7 @@ textarea:focus {
 .tv-call-sector {
   overflow: hidden;
   color: var(--vr-amber-light);
+  font-size: 11px;
   font-size: clamp(8px, .58vw, 12px);
   font-weight: 900;
   letter-spacing: .08em;
@@ -3847,6 +3872,7 @@ textarea:focus {
 
 .tv-call-row strong {
   color: var(--vr-on-brand);
+  font-size: calc(11px + 1.15vw);
   font-size: clamp(20px, 1.8vw, 34px);
   font-weight: 900;
   letter-spacing: .02em;
@@ -3854,6 +3880,7 @@ textarea:focus {
 
 .tv-call-row time {
   color: color-mix(in srgb, var(--vr-on-brand) 57%, transparent);
+  font-size: 12px;
   font-size: clamp(10px, .72vw, 14px);
   font-weight: 700;
 }
@@ -3861,6 +3888,7 @@ textarea:focus {
 .tv-empty-row {
   padding: 22px 16px;
   color: color-mix(in srgb, var(--vr-on-brand) 55%, transparent);
+  font-size: 14px;
   font-size: clamp(10px, .75vw, 14px);
   font-weight: 600;
 }
@@ -3873,20 +3901,22 @@ textarea:focus {
 .tv-current-ticket-content {
   display: flex;
   flex: 1;
+  min-height: 22vh;
   min-height: clamp(190px, 22vh, 280px);
   container-type: inline-size;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
   padding: 20px;
   text-align: center;
 }
 
 .tv-current-ticket-content strong {
   max-width: 100%;
+  overflow-wrap: break-word;
   overflow-wrap: anywhere;
   color: #000;
+  font-size: 4.5vw;
   font-size: clamp(42px, 27cqw, 120px);
   font-weight: 950;
   letter-spacing: .02em;
@@ -3894,7 +3924,9 @@ textarea:focus {
 }
 
 .tv-current-ticket-content span {
+  margin-top: 16px;
   color: #000;
+  font-size: 16px;
   font-size: clamp(13px, 1vw, 19px);
   font-weight: 800;
 }
@@ -3902,19 +3934,22 @@ textarea:focus {
 .tv-call-controls-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-gap: 10px;
+  margin-top: 16px;
   margin-top: clamp(14px, 1.2vw, 20px);
 }
 
 .tv-call-controls-actions button {
+  min-height: 48px;
   min-height: clamp(42px, 4vw, 58px);
-  border: 1px solid color-mix(in srgb, var(--tv-navy) 85%, transparent);
+  border: 1px solid var(--tv-navy);
   border-radius: 10px;
   padding: 8px 12px;
   color: var(--vr-on-brand);
   background: var(--tv-navy);
   cursor: pointer;
   font: inherit;
+  font-size: 14px;
   font-size: clamp(11px, .8vw, 15px);
   font-weight: 800;
   transition: background .15s ease, opacity .15s ease, transform .15s ease;
@@ -4194,11 +4229,13 @@ textarea:focus {
 
 .tv-footer {
   justify-content: space-between;
-  gap: 16px;
+  min-height: 6vh;
   min-height: clamp(43px, 6vh, 72px);
+  padding: 10px 3vw;
   padding: 10px clamp(24px, 3vw, 60px);
   background: var(--tv-navy-deep);
   color: var(--vr-on-brand);
+  font-size: 14px;
   font-size: clamp(11px, .9vw, 17px);
   font-weight: 700;
 }
@@ -4213,7 +4250,16 @@ textarea:focus {
 .tv-footer-bell,
 .tv-footer b {
   color: var(--tv-highlight);
+  font-size: 20px;
   font-size: clamp(16px, 1.5vw, 28px);
+}
+
+.tv-footer-bell {
+  margin-right: 12px;
+}
+
+.tv-footer b {
+  margin-left: 12px;
 }
 
 .tv-feedback {
@@ -4335,15 +4381,21 @@ textarea:focus {
 }
 
 .tv-screen.tv-dedicated-media .tv-media-area {
-  justify-content: center;
-  padding-inline: clamp(14px, 1.35vw, 28px);
+  padding-left: 1.35vw;
+  padding-right: 1.35vw;
+  padding-left: clamp(14px, 1.35vw, 28px);
+  padding-right: clamp(14px, 1.35vw, 28px);
 }
 
-.tv-screen.tv-dedicated-media .tv-video-stage {
+.tv-screen.tv-dedicated-media .tv-video-stage,
+.samsung-tv .tv-video-stage[data-orientation="landscape"] {
   flex: 0 0 auto;
   width: 100%;
   max-height: 100%;
   aspect-ratio: 16 / 9;
+}
+
+.tv-screen.tv-dedicated-media .tv-video-stage {
   background: var(--vr-surface-muted);
   border: 2px solid var(--tv-highlight);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--tv-navy) 12%, transparent),
@@ -4374,6 +4426,8 @@ textarea:focus {
 .tv-call-alert {
   position: fixed;
   inset: 0;
+  top: 0;
+  left: 0;
   width: 100vw;
   height: 100vh;
   min-height: 100dvh;
@@ -4390,10 +4444,15 @@ textarea:focus {
   justify-items: center;
   align-content: center;
   box-sizing: border-box;
+  width: 92vw;
   width: min(92vw, 1300px);
+  max-width: 1300px;
+  min-height: 62vh;
   min-height: min(62vh, 650px);
   border: 4px solid var(--vr-amber);
+  border-radius: 24px;
   border-radius: clamp(18px, 2vw, 34px);
+  padding: 5vh 4vw;
   padding: clamp(28px, 6vw, 88px) clamp(24px, 5vw, 70px);
   color: var(--vr-on-brand);
   background: linear-gradient(145deg, var(--vr-orange-primary), var(--vr-heading));
@@ -4403,6 +4462,7 @@ textarea:focus {
 
 .tv-call-alert-card small {
   color: var(--vr-amber-light);
+  font-size: calc(12px + 1vw);
   font-size: clamp(16px, 2vw, 30px);
   font-weight: 900;
   letter-spacing: .14em;
@@ -4411,8 +4471,10 @@ textarea:focus {
 
 .tv-call-alert-card strong {
   max-width: 100%;
+  margin: 2vh 0;
   margin: clamp(10px, 1.5vw, 20px) 0;
   color: var(--vr-on-brand);
+  font-size: 13vw;
   font-size: clamp(72px, 14vw, 260px);
   font-weight: 950;
   letter-spacing: 0;
@@ -4421,7 +4483,9 @@ textarea:focus {
 }
 
 .tv-call-alert-card span {
+  color: var(--vr-on-brand);
   color: color-mix(in srgb, var(--vr-on-brand) 86%, transparent);
+  font-size: calc(12px + 1.1vw);
   font-size: clamp(17px, 2.1vw, 34px);
   font-weight: 800;
 }
@@ -4479,14 +4543,11 @@ textarea:focus {
 
 .tv-header {
   grid-template-columns: minmax(260px, 1fr) auto;
+  min-height: 10vh;
   min-height: clamp(92px, 10vh, 124px);
   background: var(--vr-surface-muted);
   border-bottom: 1px solid var(--vr-border);
   box-shadow: 0 3px 16px color-mix(in srgb, var(--vr-heading) 6%, transparent);
-}
-
-.tv-brand {
-  gap: 13px;
 }
 
 .tv-brand-mark {
@@ -4495,9 +4556,12 @@ textarea:focus {
 
 .tv-market-logo {
   display: block;
+  width: 64px;
+  height: 64px;
   width: clamp(48px, 5vw, 74px);
   height: clamp(48px, 5vw, 74px);
   flex: 0 0 auto;
+  margin-right: 13px;
   object-fit: contain;
   border: 1px solid var(--vr-border);
   border-radius: 12px;
@@ -4700,7 +4764,6 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
   min-width: 0;
 }
 
@@ -4709,7 +4772,6 @@ textarea:focus {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: clamp(12px, 1.4vw, 24px);
 }
 
 .tv-header-live {
@@ -4722,19 +4784,21 @@ textarea:focus {
 }
 
 .tv-header-details {
-  gap: 14px;
+  margin-top: 8px;
 }
 
 .tv-header-details .tv-date {
   width: auto;
   margin-left: auto;
+  margin-right: 14px;
 }
 
 .tv-weather {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  transform: translate(-95px, 30px);
+  margin-right: 14px;
+  padding-right: 14px;
   padding-right: clamp(12px, 1.2vw, 22px);
   border-right: 1px solid var(--vr-border);
   text-align: left;
@@ -4748,17 +4812,19 @@ textarea:focus {
 
 .tv-weather strong {
   color: var(--tv-navy);
-  transform: translateY(-15px);
+  font-size: calc(12px + 1.4vw);
   font-size: clamp(24px, calc(1.65vw + 6px), 38px);
   font-weight: 900;
   line-height: 1;
 }
 
 .tv-weather small {
+  max-width: 225px;
   max-width: clamp(180px, 16vw, 280px);
   margin-top: 6px;
   overflow: hidden;
   color: var(--vr-heading);
+  font-size: 14px;
   font-size: clamp(13px, calc(.85vw + 4px), 20px);
   font-weight: 700;
   text-overflow: ellipsis;
@@ -4767,10 +4833,11 @@ textarea:focus {
 .tv-media-area {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   min-height: 0;
   min-width: 0;
-  gap: clamp(14px, 1.25vw, 24px);
   overflow: hidden;
+  padding: 2.25vh 2vw;
   padding: clamp(12px, 1.6vw, 28px) clamp(20px, 2.4vw, 48px);
   border-left: 1px solid var(--vr-border);
   background: var(--vr-surface-muted);
@@ -4826,8 +4893,9 @@ textarea:focus {
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--vr-border);
+  border-radius: 16px;
   border-radius: clamp(14px, 1vw, 22px);
-  background: var(--vr-orange-primary);
+  background: var(--tv-navy);
   box-shadow: 0 12px 26px color-mix(in srgb, var(--vr-heading) 10%, transparent);
 }
 
@@ -4835,6 +4903,8 @@ textarea:focus {
   position: absolute;
   z-index: 0;
   inset: -24px;
+  top: -24px;
+  left: -24px;
   width: calc(100% + 48px);
   height: calc(100% + 48px);
   object-fit: cover;
@@ -4854,7 +4924,7 @@ textarea:focus {
   height: 100%;
   min-height: 0;
   object-fit: contain;
-  background: var(--vr-orange-primary);
+  background: var(--tv-navy);
 }
 
 .tv-video-stage[data-state="empty"] video,
@@ -4884,7 +4954,7 @@ textarea:focus {
   height: 100%;
   max-width: 100%;
   aspect-ratio: 9 / 16;
-  margin-inline: auto;
+  margin: 0 auto;
   object-fit: contain;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--vr-heading) 12%, transparent), 0 14px 28px color-mix(in srgb, var(--vr-heading) 28%, transparent);
 }
@@ -4892,15 +4962,17 @@ textarea:focus {
 .tv-video-placeholder {
   position: absolute;
   inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 8px;
   padding: 20px;
   color: var(--vr-on-brand);
   text-align: center;
-  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--vr-orange-primary) 62%, transparent), transparent 42%), var(--vr-orange-primary);
 }
 
 .tv-video-placeholder[hidden] {
@@ -4910,22 +4982,30 @@ textarea:focus {
 .tv-video-placeholder-icon {
   display: grid;
   place-items: center;
+  width: 56px;
+  height: 56px;
   width: clamp(46px, 4.3vw, 76px);
   height: clamp(46px, 4.3vw, 76px);
+  margin-bottom: 8px;
   padding-left: 4px;
   border: 1px solid color-mix(in srgb, var(--vr-border) 24%, transparent);
   border-radius: 50%;
   color: var(--tv-highlight);
   background: color-mix(in srgb, var(--vr-surface-muted) 8%, transparent);
+  font-size: 26px;
   font-size: clamp(20px, 2vw, 34px);
 }
 
 .tv-video-placeholder strong {
+  font-size: 18px;
   font-size: clamp(15px, 1.25vw, 24px);
 }
 
 .tv-video-placeholder small {
+  margin-top: 8px;
+  color: var(--vr-on-brand);
   color: color-mix(in srgb, var(--vr-on-brand) 68%, transparent);
+  font-size: 13px;
   font-size: clamp(9px, .7vw, 13px);
 }
 
@@ -4938,16 +5018,37 @@ textarea:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
   padding: 10px 14px;
   color: var(--vr-on-brand);
   background: linear-gradient(transparent, var(--vr-orange-primary));
+  font-size: 13px;
   font-size: clamp(9px, .68vw, 13px);
   font-weight: 800;
 }
 
 .tv-video-overlay b {
+  margin-left: 12px;
   color: var(--tv-highlight);
+}
+
+@supports not (aspect-ratio: 16 / 9) {
+  .tv-screen.tv-dedicated-media .tv-video-stage::before,
+  .samsung-tv .tv-video-stage[data-orientation="landscape"]::before {
+    content: "";
+    display: block;
+    padding-top: 56.25%;
+  }
+
+  .tv-screen.tv-dedicated-media .tv-video-stage video,
+  .tv-screen.tv-dedicated-media .tv-video-stage img,
+  .samsung-tv .tv-video-stage[data-orientation="landscape"] video,
+  .samsung-tv .tv-video-stage[data-orientation="landscape"] img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
 }
 
 .tv-playlist-panel {
@@ -5056,6 +5157,12 @@ textarea:focus {
   }
 }
 
+@media (min-width: 1051px) {
+  .tv-queue-columns {
+    flex: 1;
+  }
+}
+
 @media (max-width: 680px) {
   .tv-header-live,
   .tv-header-details {
@@ -5064,7 +5171,6 @@ textarea:focus {
   }
 
   .tv-weather {
-    transform: none;
     padding-right: 0;
     border-right: 0;
   }
@@ -13657,9 +13763,8 @@ textarea:focus-visible,
 }
 
 .tv-video-placeholder {
-  background:
-    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--pompeia-yellow) 20%, transparent), transparent 42%),
-    var(--pompeia-blue);
+  background-color: var(--pompeia-blue);
+  background-image: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--pompeia-yellow) 20%, transparent), transparent 42%);
 }
 
 .tv-video-overlay {
@@ -16303,7 +16408,13 @@ textarea:focus-visible,
 @media(max-width:640px) { .manager-page .md-form-row { grid-template-columns:1fr; } }
 
 /* VR Software branding for customer, attendant, login, TV, and mini PC screens. */
-:is(.phone, .attendant-page, .tablet-stage, .tracking-stage, .tv-screen, .totem-stage, .senhahub-auth-stage) {
+.phone,
+.attendant-page,
+.tablet-stage,
+.tracking-stage,
+.tv-screen,
+.totem-stage,
+.senhahub-auth-stage {
   --vr-orange-primary: #FF7200;
   --vr-orange-secondary: #FF9E01;
   --vr-orange-cta: #FF7400;
@@ -16380,11 +16491,11 @@ body:has(.tablet-stage) {
 }
 
 .tv-screen .tv-brand strong {
-  color: var(--vr-on-brand);
+  color: var(--tv-navy);
 }
 
 .tv-screen .tv-brand small {
-  color: color-mix(in srgb, var(--vr-on-brand) 82%, transparent);
+  color: var(--vr-text);
 }
 
 .tv-screen .tv-market-logo {

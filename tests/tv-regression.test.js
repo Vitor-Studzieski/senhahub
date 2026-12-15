@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { parse } = require("next/dist/compiled/acorn");
 const { sanitizeDisplayState } = require("../server/display-state");
 const { buildFfmpegArgs } = require("../server/integrations/tv-media-transcoder");
 
@@ -82,6 +83,23 @@ test("atalhos físicos usam as ações existentes e bloqueiam repetição e conc
   assert.match(client, /state\.actionInFlight \|\| now - state\.lastRemoteActionAt < 450/);
   assert.match(client, /async function executeCallAction\(action\)/);
   assert.match(client, /state\.actionInFlight = true/);
+});
+
+test("login e painel da Samsung Tizen carregam scripts compatíveis sem depender de hidratação", () => {
+  for (const file of ["login.js", "tv-acougue.js", "tizen-remote.js"]) {
+    const source = fs.readFileSync(path.join(root, "public", file), "utf8");
+    assert.doesNotThrow(() => parse(source, { ecmaVersion: 2019 }), file);
+  }
+  const login = fs.readFileSync(path.join(root, "app/login/page.jsx"), "utf8");
+  const controls = fs.readFileSync(path.join(root, "app/components/shared/SamsungTvControls.jsx"), "utf8");
+
+  assert.match(login, /<SamsungTvControls \/>/);
+  for (const display of ["acougue", "pitchday"]) {
+    const panel = fs.readFileSync(path.join(root, "app/tv", display, "page.jsx"), "utf8");
+    assert.match(panel, /<SamsungTvControls \/>/);
+    assert.match(panel, /<script defer src="\/tv-acougue\.js\?v=/);
+  }
+  assert.match(controls, /<script defer src="\/tizen-remote\.js\?v=/);
 });
 
 test("TV oculta os blocos removidos do layout público", () => {

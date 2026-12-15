@@ -8,12 +8,13 @@ document.querySelector("#loginForm").addEventListener("submit", async (event) =>
   setSubmitting(submit, true);
 
   try {
+    const next = new URLSearchParams(location.search).get("next");
+    const tvDisplay = getTvDisplayTarget(next);
     const result = await api("/api/auth/login", {
       method: "POST",
-      body: formValues(form)
+      body: { ...formValues(form), rememberTv: Boolean(tvDisplay) }
     });
-    const next = new URLSearchParams(location.search).get("next");
-    location.href = allowedNextForRole(result.user.role, next, result.user.email);
+    location.href = allowedNextForRole(result.user.role, next, result.user.email, tvDisplay);
   } catch (exception) {
     error.textContent = exception.message;
     showLoginToast(exception.message);
@@ -154,7 +155,7 @@ if (recoveryAccessToken()) activatePanel("reset");
 
 document.querySelectorAll("[data-toggle-password]").forEach((button) => {
   button.addEventListener("click", () => {
-    const input = button.parentElement?.querySelector("input");
+    const input = button.parentElement && button.parentElement.querySelector("input");
     if (!input) return;
     const visible = input.type === "text";
     input.type = visible ? "password" : "text";
@@ -227,7 +228,8 @@ function setSubmitting(button, submitting) {
 async function api(path, options = {}) {
   const method = options.method || "GET";
   const mutation = method !== "GET";
-  if (mutation) window.senhaHubPwa?.markCriticalOperation(true);
+  const pwa = window.senhaHubPwa;
+  if (mutation && pwa) pwa.markCriticalOperation(true);
   try {
     const response = await fetch(path, {
       method,
@@ -240,14 +242,14 @@ async function api(path, options = {}) {
       cache: "no-store"
     });
     const payload = await parseApiPayload(response);
-    window.senhaHubPwa?.reportNetworkSuccess();
+    if (pwa) pwa.reportNetworkSuccess();
     if (!response.ok || payload.error) throw new Error(payload.error || "Falha na API.");
     return payload;
   } catch (error) {
-    window.senhaHubPwa?.reportNetworkFailure();
+    if (pwa) pwa.reportNetworkFailure();
     throw error;
   } finally {
-    if (mutation) window.senhaHubPwa?.markCriticalOperation(false);
+    if (mutation && pwa) pwa.markCriticalOperation(false);
   }
 }
 
@@ -273,14 +275,20 @@ function csrfHeader() {
 }
 
 function getCookie(name) {
-  return document.cookie
+  const cookie = document.cookie
     .split(";")
     .map((item) => item.trim())
-    .find((item) => item.startsWith(`${name}=`))
-    ?.slice(name.length + 1) || "";
+    .find((item) => item.startsWith(`${name}=`));
+  return cookie ? cookie.slice(name.length + 1) : "";
 }
 
-function allowedNextForRole(role, next, email) {
+function getTvDisplayTarget(next) {
+  if (!next || !next.startsWith("/tv/")) return null;
+  const url = new URL(next, location.origin);
+  return ["/tv/acougue", "/tv/pitchday"].includes(url.pathname) ? url : null;
+}
+
+function allowedNextForRole(role, next, email, tvDisplay) {
   const isShortcutsAccount = String(email || "").trim().toLowerCase() === "vitorstudzieski@superpompeia.com";
   const isPitchdayTvAccount = String(email || "").trim().toLowerCase() === "pitchday@superpompeia.com";
   const home = {
@@ -293,6 +301,8 @@ function allowedNextForRole(role, next, email) {
     marketing: "/marketing/conteudos-tv"
   }[role] || "/";
   const normalizedRole = role === "admin" ? "manager" : role;
+  if (isPitchdayTvAccount && tvDisplay) return `/tv/pitchday${tvDisplay.search}`;
+  if (role === "tv" && tvDisplay) return `/tv/acougue${tvDisplay.search}`;
   if (isPitchdayTvAccount && (!next || next === "/tablet" || next === "/tv/acougue" || next === "/tv/pitchday")) {
     return next === "/tablet" ? next : "/tv/pitchday";
   }

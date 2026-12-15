@@ -1,0 +1,6 @@
+.samsung-tv .senhahub-auth-card input:focus,
+.samsung-tv .senhahub-auth-card button:focus,
+.samsung-tv [data-tv-call-action]:focus {
+  outline: 3px solid #145cdb !important;
+  outline-offset: 3px;
+}
